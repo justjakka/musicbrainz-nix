@@ -1,0 +1,30 @@
+diff --git a/root/utility/writeCoverage.mjs b/root/utility/writeCoverage.mjs
+--- a/root/utility/writeCoverage.mjs
++++ b/root/utility/writeCoverage.mjs
+@@ -7,18 +7,19 @@
+ import crypto from 'node:crypto';
+ import fs from 'node:fs';
+ import fsPromises from 'node:fs/promises';
++import os from 'node:os';
+ import path from 'node:path';
+ 
+-import * as DBDefs from '../static/scripts/common/DBDefs.mjs';
+-
+-const COVERAGE_DIR = path.resolve(DBDefs.MB_SERVER_ROOT, '.nyc_output');
+-
+-if (!fs.existsSync(COVERAGE_DIR)) {
+-  fs.mkdirSync(COVERAGE_DIR);
+-}
++const COVERAGE_DIR = path.resolve(
++  process.env.NYC_OUTPUT_DIR || path.join(os.tmpdir(), 'musicbrainz-coverage'),
++);
+ 
+ export default async function writeCoverage(
+   fileName: string,
+   coverageString: string,
+ ): Promise<void> {
++  if (!fs.existsSync(COVERAGE_DIR)) {
++    fs.mkdirSync(COVERAGE_DIR, { recursive: true });
++  }
++
+   const uniqueExt = crypto.randomBytes(8).toString('hex');

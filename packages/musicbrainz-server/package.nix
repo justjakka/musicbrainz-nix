@@ -4,6 +4,7 @@
   stdenv,
   fetchFromGitHub,
   replaceVars,
+  dbDefs ? null,
 }:
 
 let
@@ -161,7 +162,10 @@ in
 stdenv.mkDerivation {
   pname = "musicbrainz-server";
   inherit version src;
-  patches = [ yarnLockPatch ];
+  patches = [
+    yarnLockPatch
+    ./coverage-runtime.patch
+  ];
   inherit offlineCache;
 
   nativeBuildInputs = [
@@ -187,9 +191,9 @@ stdenv.mkDerivation {
   postPatch = ''
     patchShebangs script admin bin
 
-    # Build-time resources are compiled with the sample DBDefs so that CSS
-    # and the server bundle can be produced without deployment secrets.
-    cp lib/DBDefs.pm.sample lib/DBDefs.pm
+    # Use the supplied DBDefs.pm when provided; otherwise build and package
+    # with the included sample preferences.
+    install -m644 ${if dbDefs == null then "lib/DBDefs.pm.sample" else "${dbDefs}"} lib/DBDefs.pm
   '';
 
   buildPhase = ''
@@ -224,10 +228,6 @@ stdenv.mkDerivation {
     appRoot="$out/share/musicbrainz-server"
     mkdir -p "$appRoot" "$out/bin"
 
-    # The sample DBDefs is only for building static resources; deployments are
-    # expected to provide their own DBDefs.pm via the wrapper or PERL5LIB.
-    rm -f lib/DBDefs.pm
-
     cp -a \
       admin \
       app.psgi \
@@ -246,16 +246,31 @@ stdenv.mkDerivation {
       musicbrainz.yml \
       "$appRoot/"
 
+    # Webpack and dbdefs_to_js.pl embed the build-time source path. Rewrite
+    # generated server-side assets to the installation path so the Node
+    # renderer can read templates, translations, and the asset manifest.
+    if [ "$PWD" != "$appRoot" ]; then
+      for asset in \
+        root/static/build/server.js \
+        root/static/scripts/common/DBDefs.mjs \
+        root/static/scripts/common/DBDefs-client.mjs \
+        root/static/scripts/common/DBDefs-client-browser.mjs \
+        root/types/global_js_dbdefs.js
+      do
+        if [ -f "$appRoot/$asset" ]; then
+          chmod u+w "$appRoot/$asset"
+          substituteInPlace "$appRoot/$asset" \
+            --replace "$PWD" "$appRoot"
+        fi
+      done
+    fi
+
     cat > "$out/bin/musicbrainz-server" <<'EOF'
     #!${pkgs.runtimeShell}
     set -e
 
     APP_ROOT="@APP_ROOT@"
     export PATH="${runtimePath}:$PATH"
-
-    if [ -n "''${MUSICBRAINZ_DBDEFS_DIR:-}" ]; then
-      export PERL5LIB="$MUSICBRAINZ_DBDEFS_DIR''${PERL5LIB:+:$PERL5LIB}"
-    fi
 
     cd "$APP_ROOT"
     exec ${perlEnv}/bin/plackup \
