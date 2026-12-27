@@ -35,7 +35,11 @@
       };
       checks = pkgs: {
         nixos-musicbrainz-server = import ./tests/musicbrainz-server.nix { inherit pkgs; };
-        nixos-musicbrainz-server-module = import ./tests/musicbrainz-server-module.nix { inherit pkgs; };
+        nixos-musicbrainz-server-module =
+          if pkgs.stdenv.hostPlatform.isLinux then
+            import ./tests/musicbrainz-server-module.nix { inherit pkgs; }
+          else
+            pkgs.emptyFile;
         nixos-sir = import ./tests/sir.nix { inherit pkgs; };
         nixos-solr = import ./tests/solr.nix { inherit pkgs; };
       };
